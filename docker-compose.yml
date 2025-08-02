@@ -1,0 +1,112 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: aetos-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - aetos-network
+
+  dashboard:
+    build: .
+    container_name: aetos-dashboard
+    ports:
+      - "8501:8501"
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: python -m streamlit run dashboard/app.py --server.address 0.0.0.0 --server.port 8501
+    networks:
+      - aetos-network
+
+  fleet-manager:
+    build: .
+    container_name: aetos-fleet-manager
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: python src/main.py --agent fleet_manager
+    networks:
+      - aetos-network
+
+  route-planner:
+    build: .
+    container_name: aetos-route-planner
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: python src/main.py --agent route_planner
+    networks:
+      - aetos-network
+
+  traffic-scout:
+    build: .
+    container_name: aetos-traffic-scout
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: python src/main.py --agent traffic_scout
+    networks:
+      - aetos-network
+
+  vehicle-simulator:
+    build: .
+    container_name: aetos-vehicle-simulator
+    environment:
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: python src/main.py --service vehicle_simulator
+    networks:
+      - aetos-network
+
+volumes:
+  redis_data:
+
+networks:
+  aetos-network:
+    driver: bridge
